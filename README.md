@@ -44,6 +44,12 @@ node scripts/i18n-keys.mjs       # rus lug'atida tarjimasiz matn qolmaganini tek
 - Android: Capacitor (`app/android`), ilova saytni ochadi — sayt yangilansa ilova ham yangilanadi. APK ni `.github/workflows/android.yml` bepul yig'adi. Imzo kaliti ixtiyoriy: GitHub → Settings → Secrets → Actions → `ANDROID_KEYSTORE_B64` va `ANDROID_KEY_PASS` (bo'lmasa debug imzo — yangi APK ni o'rnatishdan oldin eskisini o'chirish kerak bo'ladi).
 - Eski (1.0) ilova testlari: `python3 -m http.server 8765 & python3 tests/app.test.py` (v1/ ni tekshiradi).
 
+## 2026-11-29: Dekabr rejasi va avtomat reja
+- **Dekabr kunlik rejasi (01–31.12.2026, 23 ish kuni):** har kuni yangi mavzu va darslik, qiyinlik 1 → 13-daraja (hisobdor shaxslar va kassadan boshlab — yopilish, xatolarni tuzatish va yil yakunigacha). Jami 460 savol: har kuni 15 provodka + 5 hisob/test, o'zbekcha va ruscha. 28.12 — katta final kuni mavzusi.
+- Manba: `content/dec.asc` (shifrlangan). Yuklash noyabrdagidek: `select net.http_get('<raw url>/content/dec.asc')`, so'ng `select liga_plan_load_sys(content) from net._http_response where id = …`.
+- **Avtomat reja — o'yin to'xtamaydi:** `liga_plan_auto_sys(3)` (cron `liga-reja-avto`, har kuni 07:45 va 22:00 Toshkent) 3 kun oldinga qaraydi; ish kuniga reja bo'lmasa — o'tgan kunlarning (14 kundan eski) eng kam qayta ishlatilgan savollaridan 15 + 5 lik «🔁 Takrorlash» bosqichini yig'adi, qiyinlik oy ichidagi o'rniga mos. Keyin qo'lda reja yuklansa — u ustiga yoziladi.
+- Holat: `select * from liga_plan_status_sys();` — qo'lda yozilgan reja qaysi kungacha (`last_authored`), nechta kun qoldi. SQL: `db/2026-11-29_dekabr_reja_avto.sql`.
+
 ## 2026-11-25: Darsliklar — Asosiy oynada
 - **Asosiy oynada «Darsliklar» kartasi** (bosqich chiptasidan keyin). Ichida — o'tgan kunlarning barcha darsliklari (`liga_day_plan`, `day < liga_today()`): har kun o'z mavzusi, takrorlanmaydi, eng yangisi tepada. Hozir 30 ta darslik, 445 ta provodka.
 - Darslik ichida: hikoya, qoida (nazariya), keyin shu kunning **provodkalari** (vaqt cheklovisiz). Savollar **javobsiz** keladi, har javob serverda tekshiriladi; to'g'ri provodka va izoh faqat javobdan keyin.
