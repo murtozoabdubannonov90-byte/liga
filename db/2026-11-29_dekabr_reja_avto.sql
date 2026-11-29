@@ -7,7 +7,7 @@
 --    bo'lmasa, o'tgan kunlarning (kamida 14 kun oldingi) savollaridan yangi bosqich yig'adi:
 --    15 provodka + 5 boshqa, qiyinlik oy ichidagi o'rniga qarab (1 → 13), eng kam qayta ishlatilgan savollar birinchi.
 --    Savollar yangi id bilan nusxalanadi (dYYYYMMDD-NN), darslik ham ishlaydi. Qo'lda yozilgan reja keyin
---    yuklansa (liga_plan_load_sys), u avtomatik rejaning ustiga yoziladi.
+--    yuklansa (liga_plan_load_sys), u avtomatik rejaning ustiga yoziladi (id lar bir xil). Skriptda DELETE/DROP yo'q.
 --    Cron `liga-reja-avto`: har kuni 07:45 va 22:00 (Toshkent), 3 kun oldinga.
 --    Tekshirish: select * from public.liga_plan_status_sys();  -- qo'lda yozilgan reja necha ish kuniga yetadi
 
@@ -34,14 +34,12 @@ begin
      where extract(isodow from g) between 1 and 5;
     lvl := 1 + floor(12.0 * (rk - 1) / greatest(tot - 1, 1))::int;
 
-    delete from public.liga_bank where pool = pl;   -- eski chala nusxa bo'lsa
     with cand as (
-      select b.*, p.level src_level, p.title src_title,
+      select b.*, p.level src_level,
              (select count(*) from public.liga_plan_auto_src s where s.src = b.id) used
         from public.liga_bank b
         join public.liga_day_plan p on p.pool = b.pool
-       where b.active and p.day < d - 14
-         and not exists (select 1 from public.liga_plan_auto_src s where s.qid = b.id)
+       where b.active and p.day < d - 14 and p.icon is distinct from '🔁'
     ), pick as (
       (select c.*, 0 grp from cand c where c.t = 'pv'
         order by c.used, abs(c.src_level - lvl), md5(c.id || pl) limit 15)
@@ -53,13 +51,16 @@ begin
     ), ins as (
       insert into public.liga_bank(id, pool, t, uz, ru, dt, kt, a, active)
       select pl || '-' || lpad(n::text, 2, '0'), pl, t, uz, ru, dt, kt, a, true from num
+      on conflict (id) do update set pool = excluded.pool, t = excluded.t, uz = excluded.uz, ru = excluded.ru,
+        dt = excluded.dt, kt = excluded.kt, a = excluded.a, active = true
       returning id
     )
     insert into public.liga_plan_auto_src(qid, src, day)
-    select pl || '-' || lpad(n::text, 2, '0'), id, d from num;
+    select pl || '-' || lpad(n::text, 2, '0'), id, d from num
+    on conflict (qid) do update set src = excluded.src, day = excluded.day, created_at = now();
 
-    select count(*) filter (where t = 'pv'), count(*) filter (where t <> 'pv') into npv, noth from public.liga_bank where pool = pl;
-    if npv + noth < 10 then delete from public.liga_bank where pool = pl; continue; end if;   -- bank juda kam — eski rejim (s0..s11) ishlaydi
+    select count(*) filter (where t = 'pv'), count(*) filter (where t <> 'pv') into npv, noth from public.liga_bank where pool = pl and active;
+    if npv + noth < 10 then update public.liga_bank set active = false where pool = pl; continue; end if;   -- bank juda kam — eski rejim (s0..s11) ishlaydi
 
     select string_agg('<li>' || (p.title->>'uz') || '</li>', '' order by p.day), string_agg('<li>' || (p.title->>'ru') || '</li>', '' order by p.day)
       into th_uz, th_ru
@@ -91,14 +92,5 @@ language sql stable security definer set search_path = public as $$
   from public.liga_day_plan
 $$;
 revoke all on function public.liga_plan_status_sys() from public, anon, authenticated;
-
--- qo'lda yozilgan reja keyin yuklansa — avtomatik nusxa izi tozalanadi
-create or replace function public.liga_plan_auto_clear_trg() returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if new.icon is distinct from '🔁' then delete from public.liga_plan_auto_src where day = new.day; end if;
-  return new;
-end $$;
-drop trigger if exists liga_plan_auto_clear on public.liga_day_plan;
-create trigger liga_plan_auto_clear after insert or update on public.liga_day_plan for each row execute function public.liga_plan_auto_clear_trg();
 
 select cron.schedule('liga-reja-avto', '45 2,17 * * *', $c$select public.liga_plan_auto_sys(3)$c$);
