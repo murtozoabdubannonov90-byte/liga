@@ -46,6 +46,9 @@ function cyrWord(w: string) {
 const cyr = (t: string) => t.replace(/(<[^>]*>|@[A-Za-z0-9_]+|https?:\/\/\S+|XP|[A-Za-z][A-Za-z'ʻʼ‘’`]*[A-Za-z]|[A-Za-z])/g, (m) => (m[0] === "<" || m[0] === "@" || m.startsWith("http") || m === "XP" ? m : cyrWord(m)));
 // shaxsiy xabarlar: o'zbekcha matn kalit, rus tarjimasi shu yerda
 const RU: Record<string, string> = {
+  "👋 <b>{n}, sizni Hisobchi Ligada sog'indik!</b>\n\n📅 Dekabrda har ish kuni — yangi mavzu, yil yakunigacha. Bugun: {i} <b>{t}</b>.\n⏱ Bir bosqich — 20 savol, 15 daqiqa. Har savolning izohi bor.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.\n\nQaytib keling — bugungi bosqich soat 18:00 gacha ochiq.": "👋 <b>{n}, мы скучаем по вам в Лиге бухгалтеров!</b>\n\n📅 В декабре каждый рабочий день — новая тема, до закрытия года. Сегодня: {i} <b>{t}</b>.\n⏱ Один этап — 20 вопросов, 15 минут. У каждого вопроса есть пояснение.\n🏆 Каждый день дуэли кубка, <b>28 декабря — большой финал</b>.\n\nВозвращайтесь — сегодняшний этап открыт до 18:00.",
+  "\n\n💬 Buxgalterlar guruhimizga ham qo'shiling — savol-javob va duellar: {l}": "\n\n💬 Присоединяйтесь и к нашей группе бухгалтеров — вопросы и дуэли: {l}",
+  "Ligani ochish": "Открыть лигу",
   "⏰ <b>{n}, bugungi bosqich hali bajarilmagan!</b>\n{s}-bosqich soat {c} da yopiladi — 1 soat qoldi.": "⏰ <b>{n}, сегодняшний этап ещё не пройден!</b>\nЭтап {s} закроется в {c} — остался 1 час.",
   "Jamoangizdan {p} kishi bugungi bosqichni bajarib bo'ldi.": "Из вашей команды сегодняшний этап уже прошли: {p}.",
   "✅ <b>{s}-bosqich yakunlandi!</b>\n🎯 {r}/{t} to'g'ri {st}\n💰 Bosqich bali: <b>{x}</b>\n📊 Shu hafta jami: <b>{w} ball</b>\n\n{next}": "✅ <b>Этап {s} пройден!</b>\n🎯 Верно: {r}/{t} {st}\n💰 Баллы за этап: <b>{x}</b>\n📊 Всего за неделю: <b>{w} баллов</b>\n\n{next}",
@@ -739,6 +742,15 @@ async function onCallback(q: any) {
     await tg("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: mark.trim() });
     if (x.status === "live" && x.today) bg(lawPost());
     return ack(x.status === "live" ? "Chiqarildi" : "O'chirildi");
+  }
+  if (data === "an:wb") {
+    if (!(await isLigaAdmin(q.from?.id ?? 0))) return ack("Ruxsat yo'q");
+    const day = tzDate().toISOString().slice(0, 10);
+    if (String((await cfgGet("wb_go")) ?? "").includes(day)) return ack("Bugun allaqachon boshlangan");
+    await cfgSet("wb_after", "0"); await cfgSet("wb_sent", "0"); await cfgSet("wb_fail", "0"); await cfgSet("wb_go", day);
+    if (q.message?.message_id) await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+    await dm(chatId, "📢 Yuborish boshlandi — har 3 daqiqada 100 kishidan. Tugagach shu yerga hisobot keladi.");
+    return ack("Boshlandi");
   }
   if (data === "an:new3") {
     if (!(await isLigaAdmin(q.from?.id ?? 0))) return ack("Ruxsat yo'q");
@@ -2069,6 +2081,53 @@ async function announceNew3(limit = 1000) {
   return { ok: true, groups, sent, fail };
 }
 
+// --- 7+ kun kirmaganlarni qaytarish (bir martalik, admin tugmasi bilan; cron liga-qaytarish 100 tadan yuboradi) ---
+const WB_TEXT = "👋 <b>{n}, sizni Hisobchi Ligada sog'indik!</b>\n\n📅 Dekabrda har ish kuni — yangi mavzu, yil yakunigacha. Bugun: {i} <b>{t}</b>.\n⏱ Bir bosqich — 20 savol, 15 daqiqa. Har savolning izohi bor.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.\n\nQaytib keling — bugungi bosqich soat 18:00 gacha ochiq.";
+const WB_GROUP = "\n\n💬 Buxgalterlar guruhimizga ham qo'shiling — savol-javob va duellar: {l}";
+async function wbText(p: any, plan: any, link: string) {
+  const ru = p.lang === "ru";
+  const t = plan ? String((ru ? plan.title?.ru : plan.title?.uz) ?? plan.title?.uz ?? "") : "";
+  let s = tr(p.lang, WB_TEXT, { n: esc(p.first_name ?? ""), i: plan?.icon ?? "📘", t: esc(t) }).replace("<b>, ", "<b>");
+  if (!t) s = s.replace(/\n📅[^\n]*\n/, "\n");
+  if (link && !p.in_group) s += tr(p.lang, WB_GROUP, { l: link });
+  return s;
+}
+async function wbPlan() {
+  const day = tzDate().toISOString().slice(0, 10);
+  return (await db.from("liga_day_plan").select("icon,title").eq("day", day).maybeSingle()).data;
+}
+async function winbackPreview() {
+  const { data: n } = await db.rpc("liga_winback_count_sys");
+  const cfg = await discussCfg(); const plan = await wbPlan();
+  const sample = await wbText({ first_name: "Murtozo", lang: "uz", in_group: false }, plan, cfg?.link ?? "");
+  const { data: adm } = await db.from("liga_admin_chats").select("chat_id").eq("group_code", "ASOSIY"); let sent = 0;
+  for (const a of uniqChats(adm)) if ((await tg("sendMessage", { chat_id: a, parse_mode: "HTML", disable_web_page_preview: true,
+    text: `👀 <b>Qaytarish xabari</b> — 7+ kun ilovaga kirmagan <b>${n ?? 0}</b> kishiga shaxsan (hali hech kimga yuborilmadi). Guruhdagilarga havola qo'shilmaydi.\n\n` + sample,
+    reply_markup: { inline_keyboard: [[{ text: `📢 Yuborish (${n ?? 0} kishi)`, callback_data: "an:wb" }]] } }))?.ok) sent++;
+  return { ok: true, admins: sent, people: n };
+}
+async function winbackTick() {
+  const go = await cfgGet("wb_go"); const day = tzDate().toISOString().slice(0, 10);
+  if (go !== day) return { skip: go ? "done_or_old" : "off" };
+  const w = tzDate().getUTCDay(); if (w < 1 || w > 5) return { skip: "weekend" };
+  const after = Number((await cfgGet("wb_after")) || 0);
+  const { data: L } = await db.rpc("liga_winback_list_sys", { p_after: after, p_limit: 100 });
+  const list = (L ?? []) as any[];
+  let sent = Number((await cfgGet("wb_sent")) || 0), fail = Number((await cfgGet("wb_fail")) || 0);
+  if (!list.length) {
+    await cfgSet("wb_go", "done_" + day);
+    const { data: adm } = await db.from("liga_admin_chats").select("chat_id").eq("group_code", "ASOSIY");
+    for (const a of uniqChats(adm)) await dm(a, `✅ <b>Qaytarish xabari yuborildi:</b> ${sent} kishiga yetdi, ${fail} tasiga yetmadi (botni bloklagan yoki hech ochmagan).`);
+    return { ok: true, done: true, sent, fail };
+  }
+  await cfgSet("wb_after", String(list[list.length - 1].tg_user_id));   // avval belgilaymiz — vaqt tugasa ham takrorlanmaydi
+  const cfg = await discussCfg(); const plan = await wbPlan(); let s1 = 0, f1 = 0;
+  for (const p of list) { if (await dm(Number(p.tg_user_id), await wbText(p, plan, cfg?.link ?? ""), appBtn(tr(p.lang, "Ligani ochish")))) s1++; else f1++; }
+  sent += s1; fail += f1;
+  await cfgSet("wb_sent", String(sent)); await cfgSet("wb_fail", String(fail));
+  return { ok: true, batch: list.length, sent: s1, fail: f1 };
+}
+
 async function onCron(action: string, body: any = {}) {
   if (action === "setup") {
     const url = `${SB_URL}/functions/v1/liga-bot`;
@@ -2205,6 +2264,8 @@ async function onCron(action: string, body: any = {}) {
   if (action === "group_due") return await groupDue();
   if (action === "channel_cup") { const t = await cupFullText(); return { sent: t ? await toChannels(t, openBot("ASOSIY")) : 0, channels: (await channels()).length }; }
   // muhokama guruhi holati: guruh, botning huquqlari, havola; fix=true bo'lsa — yangi havola yaratib saqlaydi
+  if (action === "winback_preview") return await winbackPreview();
+  if (action === "winback_tick") return await winbackTick();
   if (action === "discuss_diag") {
     const cfg = await discussCfg(); if (!cfg) return { skip: "no_group" };
     const me = await tg("getMe", {}), chat = await tg("getChat", { chat_id: cfg.chat });
