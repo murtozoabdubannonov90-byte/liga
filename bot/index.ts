@@ -48,7 +48,6 @@ const cyr = (t: string) => t.replace(/(<[^>]*>|@[A-Za-z0-9_]+|https?:\/\/\S+|XP|
 const RU: Record<string, string> = {
   "👋 <b>{n}, sizni Hisobchi Ligada sog'indik!</b>\n\n📅 Dekabrda har ish kuni — yangi mavzu, yil yakunigacha. Bugun: {i} <b>{t}</b>.\n⏱ Bir bosqich — 20 savol, 15 daqiqa. Har savolning izohi bor.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.\n\nQaytib keling — bugungi bosqich soat 18:00 gacha ochiq.": "👋 <b>{n}, мы скучаем по вам в Лиге бухгалтеров!</b>\n\n📅 В декабре каждый рабочий день — новая тема, до закрытия года. Сегодня: {i} <b>{t}</b>.\n⏱ Один этап — 20 вопросов, 15 минут. У каждого вопроса есть пояснение.\n🏆 Каждый день дуэли кубка, <b>28 декабря — большой финал</b>.\n\nВозвращайтесь — сегодняшний этап открыт до 18:00.",
   "\n\n💬 Buxgalterlar guruhimizga ham qo'shiling — savol-javob va duellar: {l}": "\n\n💬 Присоединяйтесь и к нашей группе бухгалтеров — вопросы и дуэли: {l}",
-  "Ligani ochish": "Открыть лигу",
   "⏰ <b>{n}, bugungi bosqich hali bajarilmagan!</b>\n{s}-bosqich soat {c} da yopiladi — 1 soat qoldi.": "⏰ <b>{n}, сегодняшний этап ещё не пройден!</b>\nЭтап {s} закроется в {c} — остался 1 час.",
   "Jamoangizdan {p} kishi bugungi bosqichni bajarib bo'ldi.": "Из вашей команды сегодняшний этап уже прошли: {p}.",
   "✅ <b>{s}-bosqich yakunlandi!</b>\n🎯 {r}/{t} to'g'ri {st}\n💰 Bosqich bali: <b>{x}</b>\n📊 Shu hafta jami: <b>{w} ball</b>\n\n{next}": "✅ <b>Этап {s} пройден!</b>\n🎯 Верно: {r}/{t} {st}\n💰 Баллы за этап: <b>{x}</b>\n📊 Всего за неделю: <b>{w} баллов</b>\n\n{next}",
