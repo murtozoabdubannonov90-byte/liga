@@ -46,6 +46,7 @@ function cyrWord(w: string) {
 const cyr = (t: string) => t.replace(/(<[^>]*>|@[A-Za-z0-9_]+|https?:\/\/\S+|XP|[A-Za-z][A-Za-z'ʻʼ‘’`]*[A-Za-z]|[A-Za-z])/g, (m) => (m[0] === "<" || m[0] === "@" || m.startsWith("http") || m === "XP" ? m : cyrWord(m)));
 // shaxsiy xabarlar: o'zbekcha matn kalit, rus tarjimasi shu yerda
 const RU: Record<string, string> = {
+  "🎉 <b>{n}, Hisobchi Liga yana ochiq — hamma uchun BEPUL!</b>\n\nBepul muddat tugab, bosqich ko'pchilikka yopilib qolgan edi. Endi hech qanday to'lovsiz o'ynaysiz.\n\n📅 Bugungi mavzu: {i} <b>{t}</b> — 20 savol, 15 daqiqa.\n⏰ Bugungi bosqich soat 18:00 gacha ochiq.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.": "🎉 <b>{n}, Лига бухгалтеров снова открыта — БЕСПЛАТНО для всех!</b>\n\nБесплатный период закончился, и этап у многих закрылся. Теперь играете без всякой оплаты.\n\n📅 Тема дня: {i} <b>{t}</b> — 20 вопросов, 15 минут.\n⏰ Сегодняшний этап открыт до 18:00.\n🏆 Каждый день дуэли кубка, <b>28 декабря — большой финал</b>.",
   "👋 <b>{n}, sizni Hisobchi Ligada sog'indik!</b>\n\n📅 Dekabrda har ish kuni — yangi mavzu, yil yakunigacha. Bugun: {i} <b>{t}</b>.\n⏱ Bir bosqich — 20 savol, 15 daqiqa. Har savolning izohi bor.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.\n\nQaytib keling — bugungi bosqich soat 18:00 gacha ochiq.": "👋 <b>{n}, мы скучаем по вам в Лиге бухгалтеров!</b>\n\n📅 В декабре каждый рабочий день — новая тема, до закрытия года. Сегодня: {i} <b>{t}</b>.\n⏱ Один этап — 20 вопросов, 15 минут. У каждого вопроса есть пояснение.\n🏆 Каждый день дуэли кубка, <b>28 декабря — большой финал</b>.\n\nВозвращайтесь — сегодняшний этап открыт до 18:00.",
   "\n\n💬 Buxgalterlar guruhimizga ham qo'shiling — savol-javob va duellar: {l}": "\n\n💬 Присоединяйтесь и к нашей группе бухгалтеров — вопросы и дуэли: {l}",
   "⏰ <b>{n}, bugungi bosqich hali bajarilmagan!</b>\n{s}-bosqich soat {c} da yopiladi — 1 soat qoldi.": "⏰ <b>{n}, сегодняшний этап ещё не пройден!</b>\nЭтап {s} закроется в {c} — остался 1 час.",
@@ -2127,6 +2128,34 @@ async function winbackTick() {
   return { ok: true, batch: list.length, sent: s1, fail: f1 };
 }
 
+// --- 2026-12-01: «Liga yana ochiq — bepul» xabari hammaga (cron liga-ochildi, 100 tadan; op_go = bugungi sana bo'lsa ishlaydi) ---
+const OPEN_TEXT = "🎉 <b>{n}, Hisobchi Liga yana ochiq — hamma uchun BEPUL!</b>\n\nBepul muddat tugab, bosqich ko'pchilikka yopilib qolgan edi. Endi hech qanday to'lovsiz o'ynaysiz.\n\n📅 Bugungi mavzu: {i} <b>{t}</b> — 20 savol, 15 daqiqa.\n⏰ Bugungi bosqich soat 18:00 gacha ochiq.\n🏆 Har kuni kubok duellari, <b>28-dekabr — katta final</b>.";
+async function openTick() {
+  const day = tzDate().toISOString().slice(0, 10);
+  if ((await cfgGet("op_go")) !== day) return { skip: "off" };
+  const after = Number((await cfgGet("op_after")) || 0);
+  const { data: L } = await db.rpc("liga_open_list_sys", { p_after: after, p_limit: 100 });
+  const list = (L ?? []) as any[];
+  let sent = Number((await cfgGet("op_sent")) || 0), fail = Number((await cfgGet("op_fail")) || 0);
+  if (!list.length) {
+    await cfgSet("op_go", "done_" + day);
+    const { data: adm } = await db.from("liga_admin_chats").select("chat_id").eq("group_code", "ASOSIY");
+    for (const a of uniqChats(adm)) await dm(a, `✅ <b>«Liga yana ochiq — bepul» xabari yuborildi:</b> ${sent} kishiga yetdi, ${fail} tasiga yetmadi (botni bloklagan yoki hech ochmagan).`);
+    return { ok: true, done: true, sent, fail };
+  }
+  await cfgSet("op_after", String(list[list.length - 1].tg_user_id));   // avval belgilaymiz — takrorlanmasin
+  const plan = await wbPlan(); let s1 = 0, f1 = 0;
+  for (const p of list) {
+    const ru = p.lang === "ru";
+    const t = plan ? String((ru ? plan.title?.ru : plan.title?.uz) ?? plan.title?.uz ?? "") : "";
+    const text = tr(p.lang, OPEN_TEXT, { n: esc(p.first_name ?? ""), i: plan?.icon ?? "📘", t: esc(t) }).replace("<b>, ", "<b>");
+    if (await dm(Number(p.tg_user_id), text, appBtn(tr(p.lang, "Ligani ochish")))) s1++; else f1++;
+  }
+  sent += s1; fail += f1;
+  await cfgSet("op_sent", String(sent)); await cfgSet("op_fail", String(fail));
+  return { ok: true, batch: list.length, sent: s1, fail: f1 };
+}
+
 async function onCron(action: string, body: any = {}) {
   if (action === "setup") {
     const url = `${SB_URL}/functions/v1/liga-bot`;
@@ -2265,6 +2294,7 @@ async function onCron(action: string, body: any = {}) {
   // muhokama guruhi holati: guruh, botning huquqlari, havola; fix=true bo'lsa — yangi havola yaratib saqlaydi
   if (action === "winback_preview") return await winbackPreview();
   if (action === "winback_tick") return await winbackTick();
+  if (action === "open_tick") return await openTick();
   if (action === "discuss_diag") {
     const cfg = await discussCfg(); if (!cfg) return { skip: "no_group" };
     const me = await tg("getMe", {}), chat = await tg("getChat", { chat_id: cfg.chat });
