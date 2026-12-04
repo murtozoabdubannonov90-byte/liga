@@ -56,7 +56,8 @@ export async function pushMe() {
   const P = S.week.part, ac = accStats();
   try {
     await rpc("liga_save", { p_id: S.pid, p_token: S.token, p_xp: S.xp, p_stages: Object.keys(S.stars).length, p_streak: S.streak,
-      p_first: S.user.first, p_last: S.user.last, p_week_daily: P.daily || 0, p_week_blitz: P.blitz || 0, p_week_bonus: P.bonus || 0,
+      /* 2026-12-04: ism telefondan serverga yuborilmaydi — server ismi asosiy (admin o'zgartirsa, telefon eskisini qaytarmasin) */
+      p_first: null, p_last: null, p_week_daily: P.daily || 0, p_week_blitz: P.blitz || 0, p_week_bonus: P.bonus || 0,
       p_week_stages: S.week.stages || {}, p_region: S.user.region || null, p_acc_ok: ac.ok, p_acc_total: ac.n });
   } catch (e) { if (/bad_token/.test(String((e as any).message))) { S.token = ""; S.tokenLost = true; persist(); } }
 }
@@ -70,6 +71,12 @@ async function mergeMe() {
       for (const [k, v] of Object.entries(m.week_stages || {})) if ((Number(v) || 0) > (S.week.stages[k] || 0)) { S.week.stages[k] = Number(v); ch = true; }
       if (ch) recalcWeek();
     }
+    /* ism-familiya serverdan (admin o'zgartirgan bo'lsa Profil yangilanadi) */
+    try {
+      const n = (await rpc<any[]>("liga_my_name", { p_id: S.pid, p_token: S.token }))?.[0];
+      const f = (n?.first_name || "").trim(), l = (n?.last_name || "").trim();
+      if (f && (f !== S.user.first || l !== (S.user.last || ""))) { S.user = { ...S.user, first: f, last: l }; S.name = f; ch = true; }
+    } catch { /* */ }
     if (ch) { persist(); bump(); }
   } catch { /* */ }
 }
